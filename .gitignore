@@ -1,0 +1,33 @@
+# Build artifacts
+target/
+.build/
+*.o
+*.d
+migration-engine/mig
+fputil/fputil
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# macOS
+.DS_Store
+.AppleDouble
+.LSOverride
+
+# Logs & generated
+migracion.log
+filelist.txt
+filelist.txt.filtered
+
+# Test artifacts
+test_filelist.txt
+test_migration.log
+/tmp/
+
+# Package manager
+.swiftpm/
+node_modules/
