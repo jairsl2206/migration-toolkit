@@ -1,0 +1,42 @@
+[package]
+name = "migration-engine"
+version = "0.1.0"
+edition = "2021"
+description = "Cross-platform file migration engine (OneDrive -> iCloud, etc.)"
+license = "MIT"
+rust-version = "1.74"
+
+[[bin]]
+name = "mig"
+path = "src/main.rs"
+
+[features]
+default = ["gui"]
+gui = ["eframe", "egui", "rfd", "shellexpand"]
+
+[dependencies]
+clap = { version = "4", features = ["derive"] }
+walkdir = "2"
+sha2 = "0.10"
+log = "0.4"
+env_logger = "0.11"
+thiserror = "2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+chrono = "0.4"
+dirs = "5"
+
+eframe = { version = "0.34", optional = true }
+egui = { version = "0.34", optional = true }
+rfd = { version = "0.14", optional = true }
+shellexpand = { version = "3", optional = true }
+
+[dev-dependencies]
+tempfile = "3"
+assert_cmd = "2"
+predicates = "3"
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
