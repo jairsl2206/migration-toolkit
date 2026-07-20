@@ -6,19 +6,148 @@ Herramientas para migrar archivos de OneDrive a iCloud Drive, archivo por archiv
 
 ```
 ~/migration/
-├── fputil/                      # Utilidad CLI en Swift
+├── migration-engine/            # Motor de migración en Rust (CLI + GUI)
+│   ├── Cargo.toml
+│   ├── src/
+│   │   ├── main.rs              # CLI con clap
+│   │   ├── migrator.rs          # Core engine
+│   │   ├── gui.rs               # GUI nativa (egui/eframe)
+│   │   ├── sysutil.rs           # Detección cloud-only, espacio en disco
+│   │   ├── filelist.rs          # Generación de listas de archivos
+│   │   ├── config.rs            # Persistencia de config
+│   │   └── error.rs             # Tipos de error
+│   └── mig                      # Binario compilado
+├── fputil/                      # Utilidad CLI en Swift (macOS File Provider)
 │   ├── Package.swift
 │   ├── Sources/main.swift
 │   └── fputil                   # Binario compilado
-├── migrar.sh                    # Script de migración
+├── migrar.sh                    # Script de migración secuencial (zsh)
+├── migrar2.sh                   # Script de migración paralela (bash)
 ├── filelist.txt                 # Lista de archivos a procesar (autogenerado)
+├── skip.txt                     # Patrones de exclusión
 ├── migracion.log                # Log de progreso (autogenerado)
 └── README.md                    # Documentación
 ```
 
-## `fputil` — File Provider CLI Utility
+---
 
-CLI escrita en Swift que interactúa con los File Providers de macOS (iCloud Drive, OneDrive, etc.)
+## `mig` — Migration Engine (Rust)
+
+Motor principal de migración multiplataforma con CLI y GUI nativa.
+
+### Instalación
+
+```bash
+cd ~/migration/migration-engine
+cargo build --release
+# El binario queda en target/release/mig
+```
+
+Para compilar sin GUI (solo CLI):
+
+```bash
+cargo build --release --no-default-features
+```
+
+### Comandos CLI
+
+```
+mig migrate    Ejecutar la migración (copia archivos de origen a destino)
+mig filelist   Generar lista de archivos sin copiar
+mig status     Mostrar progreso desde el log
+mig fpstatus   Verificar estado de File Providers (macOS)
+mig materialize  Forzar materialización de archivos cloud-only
+mig verify     Verificar integridad con SHA256
+mig gui        Iniciar interfaz gráfica
+```
+
+### `mig migrate` — Migración
+
+```bash
+# Migración completa con defaults
+mig migrate
+
+# Con paths personalizados
+mig migrate -s ~/OneDrive -d ~/iCloud/Migration -L myfiles.txt
+
+# Dry run (sin copiar)
+mig migrate -n
+
+# Con verificación SHA256 post-copia
+mig migrate --verify-sha256
+
+# Paralelo (4 workers)
+mig migrate -j 4
+
+# Con archivo de exclusiones
+mig migrate -X skip.txt
+
+# Reanudable (usa el log para saltar archivos ya copiados)
+mig migrate -r 5
+```
+
+### `mig gui` — Interfaz gráfica
+
+GUI nativa con pipeline de 3 pasos:
+
+1. **Scan** — Genera la lista de archivos a migrar
+2. **Compare** — Compara origen vs destino (detecta archivos faltantes o diferentes)
+3. **Migrate** — Ejecuta la copia con progreso en tiempo real, cancelable
+
+### Características del engine
+
+| Funcionalidad | Descripción |
+|---------------|-------------|
+| Cloud-only detection | Detecta archivos dataless y los materializa antes de copiar (macOS) |
+| SHA256 verification | Verifica integridad de cada archivo copiado |
+| Parallel migration | Copia concurrente con `-j N` workers |
+| Disk space monitoring | Pausa si el espacio libre baja del umbral configurable |
+| Auto-retry | Reintentos con backoff y re-materialización entre intentos |
+| Resume/Idempotent | Salta archivos ya registrados en el log |
+| Skip patterns | Excluye archivos/directorios por patrón (glob) |
+| Dry run | Previsualiza sin modificar el sistema de archivos |
+| Config persistence | Guarda configuración en `~/.config/mig/config.json` |
+| Cancel/Abort | Soporte de cancelación desde GUI |
+
+---
+
+## `migrar.sh` — Script de migración secuencial (zsh)
+
+Script que copia archivos de OneDrive a iCloud Drive, uno por uno.
+
+### Características
+
+- **Copia uno por uno** — no satura el disco (diseñado para nubes > capacidad local)
+- **NO borra** archivos originales de OneDrive
+- **Ordena por tamaño** — archivos más pequeños primero
+- **Reanudable** — si se interrumpe, al relanzar continúa donde quedó
+- **Monitorea espacio** — pausa si el disco baja de 1 GB libre
+- **Retry automático** — hasta 3 intentos por archivo
+- **Exclusiones** — ignora carpetas de dependencias (node_modules, venv, __pycache__, etc.)
+
+### Uso
+
+```bash
+./migrar.sh               # Ejecutar migración
+./migrar.sh --dry-run     # Vista previa (sin copiar)
+./migrar.sh --resume      # Continuar tras interrupción
+```
+
+---
+
+## `migrar2.sh` — Script de migración paralela (bash)
+
+Versión paralela con workers configurables.
+
+```bash
+./migrar2.sh -j 4 -s ~/OneDrive -d ~/iCloud/Migracion --dry-run
+```
+
+---
+
+## `fputil` — File Provider CLI Utility (Swift)
+
+CLI en Swift que interactúa con los File Providers de macOS (iCloud Drive, OneDrive).
 
 ### Uso
 
@@ -42,46 +171,6 @@ fputil status <path>         Muestra el estado (materialized | dataless)
 cd ~/migration/fputil
 swift build -c release
 cp .build/release/fputil .
-```
-
----
-
-## `migrar.sh` — Script de migración
-
-Script bash que copia todos los archivos de OneDrive a iCloud Drive, uno por uno.
-
-### Características
-
-- **Copia uno por uno** — no satura el disco (diseñado para nubes > capacidad local)
-- **NO borra** archivos originales de OneDrive
-- **Ordena por tamaño** — archivos más pequeños primero (prueba el mecanismo antes de los pesados)
-- **Reanudable** — si se interrumpe, al relanzar continúa donde quedó
-- **Monitorea espacio** — pausa si el disco baja de 1 GB libre
-- **Retry automático** — hasta 3 intentos por archivo
-- **Exclusiones** — ignora carpetas de dependencias (node_modules, venv, __pycache__, etc.)
-
-### Uso
-
-```bash
-# Vista previa (sin copiar)
-./migrar.sh --dry-run
-
-# Ejecutar migración real
-./migrar.sh
-
-# Continuar tras interrupción (por defecto)
-./migrar.sh --resume
-```
-
-### Flujo por archivo
-
-```
-1. Verifica que no esté ya copiado (log)
-2. Crea estructura de directorios en destino
-3. cp $onedrive_path $icloud_path
-4. Compara tamaños (origen == destino)
-5. Registra en migracion.log:  OK <ruta>
-6. Cada 10 archivos: verifica espacio libre en disco
 ```
 
 ---

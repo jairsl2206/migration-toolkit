@@ -13,7 +13,7 @@ mod sysutil;
 #[derive(Parser, Debug)]
 #[command(
     name = "mig",
-    version = "0.1.0",
+    version = "1.0.0",
     about = "Cross-platform file migration engine",
     long_about = "Migrate files between directories, cloud providers, or drives. \
                    Designed for OneDrive → iCloud migrations handling cloud-only files gracefully."
